@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  businessName  String         @default("")
+  planKey       String         @default("studio")
+  roleId        String
+  role          Role           @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  clients       Client[]
+  invoices      Invoice[]
+  expenses      Expense[]
+  notifications Notification[]
+  auditLogs     AuditLog[]     @relation("AuditActor")
+  mediaAssets   MediaAsset[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Client {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name      String
+  email     String
+  company   String    @default("")
+  address   String    @default("")
+  invoices  Invoice[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  clientId         String
+  client           Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  number           String
+  issueDate        DateTime
+  dueDate          DateTime
+  status           String
+  taxRateBps       Int           @default(0)
+  notes            String        @default("")
+  subtotalCents    Int           @default(0)
+  taxCents         Int           @default(0)
+  totalCents       Int           @default(0)
+  duplicateWarning Boolean       @default(false)
+  duplicateOfId    String?
+  duplicateOf      Invoice?      @relation("InvoiceDuplicate", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates       Invoice[]     @relation("InvoiceDuplicate")
+  lines            InvoiceLine[]
+  payments         Payment[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([userId, number])
+  @@index([userId, status])
+  @@index([clientId])
+  @@index([issueDate])
+}
+
+model InvoiceLine {
+  id              String  @id @default(cuid())
+  invoiceId       String
+  invoice         Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description     String
+  qtyHundredths   Int
+  unitAmountCents Int
+  lineTotalCents  Int
+  sortOrder       Int     @default(0)
+
+  @@index([invoiceId])
+}
+
+model Expense {
+  id             String      @id @default(cuid())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  vendor         String
+  amountCents    Int
+  categoryId     String
+  category       Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  date           DateTime
+  receiptNote    String      @default("")
+  status         String      @default("recorded")
+  categorySource String      @default("manual")
+  mediaAssetId   String?
+  mediaAsset     MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([userId, date])
+  @@index([categoryId])
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountCents Int
+  paidAt      DateTime
+  method      String
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([paidAt])
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  kind      String    @default("expense")
+  keywords  String    @default("")
+  expenses  Expense[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  href      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String   @default("")
+  summary    String
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model MediaAsset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  fileName  String
+  mimeType  String
+  byteSize  Int
+  url       String
+  expenses  Expense[]
+  createdAt DateTime  @default(now())
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model BlogPost {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  excerpt     String
+  content     String
+  published   Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  company   String   @default("")
+  topic     String
+  message   String
+  status    String   @default("new")
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+model Testimonial {
+  id        String  @id @default(cuid())
+  quote     String
+  author    String
+  role      String
+  company   String
+  published Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model PricingPlan {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  name        String
+  priceCents  Int
+  description String
+  features    String
+  highlighted Boolean @default(false)
+  sortOrder   Int     @default(0)
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  type       String
+  payload    String
+  status     String    @default("pending")
+  result     String    @default("")
+  error      String    @default("")
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  @@index([status, createdAt])
+}
